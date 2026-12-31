@@ -154,7 +154,7 @@ pika-h3-pro --task t2va --prompt-file examples/prompts/t2va.txt \
   --resolution 480p --aspect 16:9 --duration 5 --seed 42 --output outputs/sample.mp4
 ```
 
-Use `--task i2va --first-image first.png`, `--task l2va --last-image last.png`, or `--task fl2va --first-image first.png --last-image last.png` for endpoint conditioning. Ref2VA accepts ordered `--ref image:subject.png` inputs with a reference prompt:
+Use `--task i2va --first-image first.png`, `--task l2va --last-image last.png`, or `--task fl2va --first-image first.png --last-image last.png` for endpoint conditioning. Without `--aspect`, these tasks use the supported aspect ratio closest to the first image (the last image for `l2va`); images are center-cropped to the output canvas. Text and reference tasks default to 16:9. Ref2VA accepts ordered `--ref image:subject.png` inputs with a reference prompt:
 
 ```bash
 pika-h3-pro --task ref2va --prompt-file examples/prompts/ref2va.txt \

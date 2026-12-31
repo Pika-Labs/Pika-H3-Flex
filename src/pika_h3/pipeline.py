@@ -5,6 +5,7 @@ from dataclasses import asdict
 import gc
 import hashlib
 import json
+import math
 from pathlib import Path
 import time
 
@@ -19,6 +20,12 @@ def file_sha256(path):
         for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def closest_aspect(aspects, canvases, width, height):
+    """The aspect label whose [width, height] canvas is closest in log ratio to a width x height image."""
+    target = math.log(width / height)
+    return min(zip(aspects, canvases), key=lambda item: abs(math.log(item[1][0] / item[1][1]) - target))[0]
 
 
 def resolve_assets(args):
@@ -56,7 +63,6 @@ def generate(args):
     from .runtime import validate_runtime
     validate_runtime()
     import torch
-    from PIL import Image
     from .core.conditioning import H3ConditionEncoder, Reference, Request
     from .core.buckets import load_bucket_config
     from .core.loader import build_transformer, apply_lora, load_lora_weights
@@ -73,9 +79,17 @@ def generate(args):
     import yaml
     table = yaml.safe_load(bucket_file.read_text())
     tier = "p" + args.resolution[:-1]
-    width, height = table["tiers"][tier][table["aspects"].index(args.aspect)]
+    from .core.media import load_image, preflight_reference_specs
+    first_image = load_image(args.first_image) if args.first_image else None
+    last_image = load_image(args.last_image) if args.last_image else None
+    anchor = first_image or last_image
+    aspect = args.aspect
+    if aspect is None:
+        aspect = closest_aspect(table["aspects"], table["tiers"][tier], *anchor.size) if anchor else "16:9"
+        if anchor:
+            print(f"Using aspect {aspect}, the closest to the {anchor.width}x{anchor.height} input image; set --aspect to override")
+    width, height = table["tiers"][tier][table["aspects"].index(aspect)]
     frames = G.align_num_frames(args.duration * G.FPS)
-    from .core.media import preflight_reference_specs
     preflight_reference_specs(args.ref)
     references = [Reference.from_spec(spec) for spec in args.ref]
     counts = {kind: sum(r.kind == kind for r in references) for kind in ("image", "video", "audio")}
@@ -84,8 +98,8 @@ def generate(args):
     if args.task == "ref2va" and counts["image"] + counts["video"] == 0:
         raise ValueError("ref2va requires an image or video reference")
     request = Request(task=args.task, prompt=args.prompt,
-        first_image=Image.open(args.first_image).convert("RGB") if args.first_image else None,
-        last_image=Image.open(args.last_image).convert("RGB") if args.last_image else None,
+        first_image=first_image,
+        last_image=last_image,
         references=references, height=height, width=width, num_frames=frames,
         reference_rule="tiered", keyframe_fit="crop")
     start = time.monotonic()
@@ -157,7 +171,7 @@ def generate(args):
             raise RuntimeError("encoded frame count mismatch")
     timings["decode_encode_seconds"] = time.monotonic() - start
     metadata = {"task": args.task, "prompt": args.prompt, "seed": args.seed,
-        "resolution": args.resolution, "aspect": args.aspect, "requested_seconds": args.duration,
+        "resolution": args.resolution, "aspect": aspect, "requested_seconds": args.duration,
         "geometry": asdict(geom), "adapter_sha256": manifest["sha256"],
         "adapter_revision": args.revision, "base": manifest["base"],
         "local_base_override": args.base_path is not None,

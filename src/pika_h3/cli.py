@@ -15,7 +15,8 @@ def parser():
     p.add_argument("--last-image", type=Path)
     p.add_argument("--ref", action="append", default=[], help="Ordered image:path, video:path or audio:path reference")
     p.add_argument("--resolution", choices=["480p", "768p"], default="768p")
-    p.add_argument("--aspect", choices=["21:9","16:9","3:2","4:3","5:4","1:1","4:5","3:4","2:3","9:16","9:21"], default="16:9")
+    p.add_argument("--aspect", choices=["21:9","16:9","3:2","4:3","5:4","1:1","4:5","3:4","2:3","9:16","9:21"],
+                   help="Output aspect ratio (default: closest to the first image, or the last image for l2va; 16:9 for t2va and ref2va)")
     p.add_argument("--duration", type=int, choices=range(5,16), default=5)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--cpu-offload", action="store_true", help="Offload transformer blocks to CPU between forwards to reduce VRAM; slower and requires host RAM")
