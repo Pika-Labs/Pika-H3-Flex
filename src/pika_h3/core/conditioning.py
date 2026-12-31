@@ -59,7 +59,8 @@ class Reference:
         kind, _, path = spec.partition(":")
         kind = kind.strip().lower()
         if kind == "image":
-            return Reference(kind="image", image=Image.open(path).convert("RGB"))
+            from .media import load_image
+            return Reference(kind="image", image=load_image(path))
         if kind == "audio":
             from .media import decode_audio_stereo
 

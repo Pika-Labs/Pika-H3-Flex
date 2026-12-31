@@ -1,8 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright © 2026 Mellis, Inc.
-"""Local audio decoding for model references."""
+"""Local image, video and audio decoding for model inputs."""
 from pathlib import Path
 import numpy as np
+
+
+def load_image(path):
+    """Open an image as RGB in its displayed orientation (phone photos store the rotation in EXIF)."""
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as image:
+        return ImageOps.exif_transpose(image).convert("RGB")
+
 
 def decode_audio_stereo(path: Path, sampling_rate: int = 32000, max_seconds: float = 16.0) -> np.ndarray | None:
     """The clip's soundtrack as `(2, num_samples)` float32 at `sampling_rate`, or `None` if it has none.
@@ -42,7 +51,7 @@ def decode_audio_stereo(path: Path, sampling_rate: int = 32000, max_seconds: flo
 
 
 def decode_video_reference(path, max_seconds=16.0):
-    """Decode a local video with its real FPS and 32-kHz stereo soundtrack.
+    """Decode a local video, as displayed, with its real FPS and 32-kHz stereo soundtrack.
 
     Bound decode duration before allocating frames. Request normalization further
     truncates both modalities to the generated clip duration.
@@ -57,7 +66,10 @@ def decode_video_reference(path, max_seconds=16.0):
             raise ValueError("Reference video has no valid frame rate")
         frames = []
         for frame in container.decode(stream):
-            frames.append(frame.to_ndarray(format="rgb24"))
+            pixels = frame.to_ndarray(format="rgb24")
+            # The display matrix is metadata; PyAV reports it (counterclockwise degrees) but does not apply it.
+            turns = round(frame.rotation / 90) % 4
+            frames.append(np.ascontiguousarray(np.rot90(pixels, turns)) if turns else pixels)
             if len(frames) >= int(np.ceil(max_seconds * fps)):
                 break
     if not frames:
